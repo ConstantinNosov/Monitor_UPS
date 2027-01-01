@@ -1,0 +1,17 @@
+[Unit]
+Description=UPS Monitor Web Dashboard and Telegram Alerts
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ups-monitor
+Group=ups-monitor
+WorkingDirectory=/opt/ups-monitor
+ExecStart=/usr/bin/python3 /opt/ups-monitor/main.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

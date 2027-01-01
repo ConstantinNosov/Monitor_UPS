@@ -1,0 +1,21 @@
+# Telegram credentials and local configuration
+telegram_config.json
+telegram_config_*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# Local files
+.env
+.env.*
+*.log
+*.bak
+*.zip
+.DS_Store
+Thumbs.db
+.vscode/
