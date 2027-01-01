@@ -9,6 +9,7 @@ import main as app
 
 class NotificationLogicTests(unittest.TestCase):
     def setUp(self):
+        app.last_ob_notification = None
         app.last_lb_notification = None
         app.fsd_active = False
         app.previous_ups_status = None
@@ -41,6 +42,34 @@ class NotificationLogicTests(unittest.TestCase):
         app.process_ups_status({"ups.status": "OB"})
         self.assertEqual(len(self.messages), 1)
         self.assertIn("ЭЛЕКТРОПИТАНИЕ ОТКЛЮЧЕНО", self.messages[0])
+
+    def test_ob_reminder_repeats_every_five_minutes(self):
+        times = [0, 299, 300, 599, 600]
+        with (
+            patch.object(app, "POWER_REPEAT_INTERVAL_SECONDS", 300),
+            patch.object(app.time, "monotonic", side_effect=times),
+        ):
+            for _ in times:
+                app.process_ups_status({"ups.status": "OB"})
+
+        self.assertEqual(len(self.messages), 3)
+        self.assertTrue(
+            all("ЭЛЕКТРОПИТАНИЕ ОТКЛЮЧЕНО" in message for message in self.messages)
+        )
+
+    def test_ob_reminder_timer_resets_when_power_is_restored(self):
+        times = [0, 100, 101]
+        with (
+            patch.object(app, "POWER_REPEAT_INTERVAL_SECONDS", 300),
+            patch.object(app.time, "monotonic", side_effect=times),
+        ):
+            app.process_ups_status({"ups.status": "OB"})
+            app.process_ups_status({"ups.status": "OL"})
+            app.process_ups_status({"ups.status": "OB"})
+
+        self.assertEqual(len(self.messages), 3)
+        self.assertIn("ЭЛЕКТРОПИТАНИЕ ВОССТАНОВЛЕНО", self.messages[1])
+        self.assertIn("ЭЛЕКТРОПИТАНИЕ ОТКЛЮЧЕНО", self.messages[2])
 
     def test_fsd_sends_separate_emergency_message(self):
         app.process_ups_status({"ups.status": "OL"})

@@ -17,11 +17,13 @@ HOST = "0.0.0.0"
 PORT = 8095
 UPS_NAME = "ippon@localhost"
 POLL_INTERVAL_SECONDS = 3
+POWER_REPEAT_INTERVAL_SECONDS = 5 * 60
 LB_REPEAT_INTERVAL_SECONDS = 5 * 60
 CONFIG_FILE = Path(__file__).resolve().with_name("telegram_config.json")
 
 state_lock = threading.Lock()
 last_ups_data = {}
+last_ob_notification = None
 last_lb_notification = None
 fsd_active = False
 previous_ups_status = None
@@ -69,7 +71,7 @@ button:disabled{opacity:.6;cursor:wait}
 </div>
 <section class="settings">
 <h2>Telegram-уведомления</h2>
-<p class="muted">Запуск: уведомление при старте программы. OB: сообщение при переходе на питание от батареи. LB: сразу и далее каждые 5 минут, пока активен (если нет одновременного FSD). FSD: отдельное аварийное сообщение при появлении FSD. OL: уведомление о восстановлении питания при переходе OB → OL. Все сообщения отправляются обоим получателям.</p>
+<p class="muted">Запуск: уведомление при старте программы. OB: сразу при переходе на батарею, затем каждые 5 минут, пока активен OB и нет FSD. LB: сразу и далее каждые 5 минут, пока активен (если нет одновременного FSD). FSD: отдельное аварийное сообщение при появлении FSD. OL: уведомление о восстановлении питания при переходе OB → OL. Все сообщения отправляются обоим получателям.</p>
 <label for="token">Токен Telegram-бота</label>
 <input id="token" type="password" autocomplete="new-password" placeholder="Введите токен бота">
 <label for="chat_id_1">ID чата — первый получатель</label>
@@ -234,7 +236,7 @@ def format_details(data):
 
 
 def process_ups_status(data):
-    global last_lb_notification, fsd_active, previous_ups_status
+    global last_ob_notification, last_lb_notification, fsd_active, previous_ups_status
 
     statuses = set(data.get("ups.status", "").split())
     lb_now = "LB" in statuses
@@ -247,11 +249,21 @@ def process_ups_status(data):
         fsd_started = fsd_now and not fsd_active
         fsd_active = fsd_now
 
-        power_lost = (
-            ob_now
+        if not ob_now:
+            last_ob_notification = None
+            send_power_lost = False
+        elif last_ob_notification is None:
+            last_ob_notification = now
+            send_power_lost = not fsd_now
+        elif (
+            now - last_ob_notification >= POWER_REPEAT_INTERVAL_SECONDS
             and not fsd_now
-            and (previous_ups_status is None or "OB" not in previous_ups_status)
-        )
+        ):
+            last_ob_notification = now
+            send_power_lost = True
+        else:
+            send_power_lost = False
+
         power_restored = (
             ol_now
             and previous_ups_status is not None
@@ -281,10 +293,10 @@ def process_ups_status(data):
             "Проверьте состояние серверов и электропитания."
         )
 
-    if power_lost:
+    if send_power_lost:
         send_to_recipients(
             "⚠️ ЭЛЕКТРОПИТАНИЕ ОТКЛЮЧЕНО\n\n"
-            "ИБП перешёл на питание от аккумулятора.\n\n"
+            "ИБП работает от аккумулятора.\n\n"
             f"{details}\n\n"
             "Проверьте электроснабжение."
         )
